@@ -1,0 +1,68 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch KernelPatch headers
+        run: |
+          git clone --depth=1 https://github.com/bmax121/KernelPatch /tmp/KernelPatch
+          test -f /tmp/KernelPatch/kernel/patch/include/syscall.h
+
+      - name: Toolchain
+        id: tc
+        run: |
+          set -u
+          BASE=/tmp/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-elf
+          URL="https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-elf.tar.xz"
+          P=""
+          if curl -fSL --retry 2 --max-time 600 -o /tmp/tc.tar.xz "$URL" \
+             && tar -xJf /tmp/tc.tar.xz -C /tmp \
+             && [ -x "$BASE/bin/aarch64-none-elf-gcc" ]; then
+            P="$BASE/bin/aarch64-none-elf-"
+            echo "toolchain: arm-gnu-toolchain bare-metal"
+          else
+            echo "toolchain: fallback ubuntu cross gcc"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+            P="aarch64-linux-gnu-"
+          fi
+          echo "prefix=$P" >> "$GITHUB_OUTPUT"
+          ${P}gcc --version | head -1
+          ${P}ld --version | head -1
+
+      - name: Build
+        run: make KP_DIR=/tmp/KernelPatch
+        env:
+          TARGET_COMPILE: ${{ steps.tc.outputs.prefix }}
+
+      - name: Verify
+        run: |
+          ls -l soter-hide.kpm
+          ${{ steps.tc.outputs.prefix }}readelf -h soter-hide.kpm | grep -E "Type|Machine"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soter-hide-kpm
+          path: soter-hide.kpm
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v1.0.0' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v1.0.0' }}
+          files: soter-hide.kpm
+          generate_release_notes: true
