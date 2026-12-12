@@ -67,14 +67,14 @@ make
 ```sh
 cp /sdcard/soter-hide.kpm /data/local/tmp/
 chmod 644 /data/local/tmp/soter-hide.kpm
-kpatch kpm load /data/local/tmp/soter-hide.kpm "allow=0"
+ksud kpm load /data/local/tmp/soter-hide.kpm "allow=0"
 ```
 
 管理器「KPM」页直接加载也行，参数框留空即全部默认。
 
 ## 运行期
 
-ctl0 入口（管理器「执行」按钮，或 `kpatch kpm ctl soter-hide <参数>`）：
+ctl0 入口：管理器「执行」按钮，或 `ksud kpm control soter-hide "<参数>"`。
 
 | 参数 | 作用 |
 |---|---|
